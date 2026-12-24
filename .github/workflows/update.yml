@@ -1,0 +1,39 @@
+# 매일 한국 시간 오전 6시 10분쯤 보유 목록, 새 항목, 이벤트를 갱신해 data 가지에 저장
+name: 자동 갱신
+on:
+  schedule:
+    - cron: '10 21 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: update
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with:
+          ref: data
+          path: _data
+      - run: python3 tools/update.py _data
+        env:
+          CHAR_ID: ${{ secrets.CHAR_ID }}
+      # 지난 기록을 비움: 지금 내용만 담은 커밋 하나로 data 가지를 바꿈.
+      # 그 사이 홈페이지에서 저장했으면(tip이 바뀌면) 밀어 넣기가 거절되므로 최신 내용으로 다시 함
+      - working-directory: _data
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          auto=$(git hash-object -w auto.json)
+          for i in 1 2 3 4 5; do
+            git fetch -q --depth 1 origin data
+            tip=$(git rev-parse FETCH_HEAD)
+            git read-tree "$tip"
+            git update-index --add --cacheinfo "100644,$auto,auto.json"
+            new=$(git commit-tree "$(git write-tree)" -m '현재 기록')
+            git push -q --force-with-lease="refs/heads/data:$tip" origin "$new:refs/heads/data" && exit 0
+            sleep 3
+          done
+          exit 1
