@@ -209,6 +209,8 @@ def main():
         now = NOW.strftime('%Y-%m-%d %H:%M')
         merged = {e[0]: e for e in new['ev'] + ev[::-1]}
         new['ev'] = [e for e in merged.values() if e[2] >= now]
+    # 처음 실패한 날을 적어 두어, 며칠 이어지면 홈페이지가 주인에게 알림
+    new['fail'] = {k: old.get('fail', {}).get(k, new['asof']) for k in failed}
     OUT.write_text(json.dumps(new, ensure_ascii=False, separators=(',', ':')) + '\n', encoding='utf-8')
     print({k: len(v) for k, v in new['own'].items()}, {k: len(v) for k, v in new['new'].items()}, '이벤트', len(new['ev']), '실패', failed)
     if len(failed) >= 5:
