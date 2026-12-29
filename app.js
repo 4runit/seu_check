@@ -219,7 +219,7 @@ const todayCards=()=>`<div class="tcs">${flCard()}${questCard()}${gearCard()}</d
    체크는 progress.json의 weekly {항목: 체크한 날이나 주의 시작일}. 초기화 시각이 지나면 시작일이 달라져 저절로 풀림 */
 let FC=null;
 const kstNow=()=>new Date(Date.now()+324e5).toISOString().slice(0,16).replace('T',' ');
-/* 체크 항목의 처음 값: [기록 이름, 화면 이름, 풀리는 때]. 홈페이지의 '항목 편집'으로 바꾸면 progress.json의 todo {daily, weekly(전투), etc(비전투)}가 이것 대신 쓰임 */
+/* 체크 항목의 처음 값: [기록 이름, 화면 이름, 풀리는 때]. 홈페이지의 연필 버튼(항목 편집)으로 바꾸면 progress.json의 todo {daily, weekly(전투), etc(비전투)}가 이것 대신 쓰임 */
 const TODO={
 daily:[['mini','골드 소서 일일 복권','d0'],['map','보물 지도 채집','d0'],['squad','모험가 소대','d5'],['venture','집사 수행','d0']],
 weekly:[['tails','쿠로의 공상 수첩','t17'],['faux','총당님의 환상반','t17'],['hunt','주간 B급 마물 수배서','t17'],['squadweek','소대 주간 임무','t17']],
@@ -240,7 +240,8 @@ let tdEdit=false;
 const chips=g=>tdEdit?todo(g).map(([k,l,m])=>`<div class="rt te" data-g2="${g}" data-id2="${esc(k)}"><input data-te="name" value="${esc(l)}" maxlength="40" autocomplete="off" aria-label="항목 이름"><select data-te="kind" aria-label="${esc(l)} 풀리는 때">${Object.entries(KIND).map(([v,x])=>`<option value="${v}"${v===m?' selected':''}>${x[0]}</option>`).join('')}</select><button class="fold" data-td="del" aria-label="${esc(l)} 삭제">삭제</button></div>`).join('')+`<button class="fold" data-td="add" data-g2="${g}">+ 항목 추가</button>`:
  todo(g).map(([k,l,m])=>{const on=ticked(k);return `<div class="rt${on?' on':''}"><button class="box" data-wk="${esc(k)}" aria-pressed="${on}" aria-label="${esc(l)}" ${canEdit('weekly')?'':'disabled'}>${tick}</button><span><strong>${esc(l)}</strong><small>${on&&KIND[m][3]?md(freeOn(k))+'에 풀림':KIND[m][0]}</small></span></div>`}).join('');
 const todoCard=(i,t,g)=>tdEdit||todo(g).length?`<div class="tc td">${ico(i)}<small>${t}</small>${chips(g)}</div>`:'';
-const tdBtn=()=>canEdit('todo')?`<button class="fold" data-td="edit">${tdEdit?'편집 끝내기':'항목 편집'}</button>`:'';
+const PEN=["0 0 512 512","M362.7 19.3L314.3 67.7 444.3 197.7l48.4-48.4c25-25 25-65.5 0-90.5L453.3 19.3c-25-25-65.5-25-90.5 0zm-71 71L58.6 323.5c-10.4 10.4-18 23.3-22.2 37.4L1 481.2C-1.5 489.7 .8 498.8 7 505s15.3 8.5 23.7 6.1l120.3-35.4c14.1-4.2 27-11.8 37.4-22.2L421.7 220.3 291.7 90.3z"];
+const tdBtn=()=>canEdit('todo')?tdEdit?`<button class="fold" data-td="edit">편집 끝내기</button>`:`<button class="fold pen" data-td="edit" aria-label="항목 편집" title="항목 편집">${ico(PEN)}</button>`:'';
 const dailyHtml=()=>{if(!canEdit('todo'))tdEdit=false;const L=todo('daily');return got.weekly&&(L.length||canEdit('todo'))?`<section class="step today"><h3><b>루틴</b>${tdBtn()}<strong>${L.filter(t=>ticked(t[0])).length} / ${L.length}</strong></h3><div class="rts dy">${chips('daily')}</div></section>`:''};
 /* 항목 편집: 이름과 풀리는 때는 고치는 즉시 저장하고 화면은 다시 만들지 않음 (다음 칸으로 넘어갈 때 커서를 잃지 않게) */
 $('view').addEventListener('click',e=>{const b=e.target.closest('[data-td]');if(!b||!canEdit('todo'))return;const a=b.dataset.td;if(a==='edit'){tdEdit=!tdEdit;render();return}
