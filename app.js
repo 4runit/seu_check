@@ -23,7 +23,7 @@ const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#
 /* '아이템' 한 페이지에 모은 목록. 순서 = 목차 순서, 기록은 목록마다 따로 저장 */
 const LOOK=[['mounts','탈것'],['minions','꼬마친구'],['fashions','패션 소품'],['facewear','얼굴 소품'],['hairstyles','헤어스타일']];
 const COL=['mounts','minions','hairstyles','orchestrions','fashions','facewear','relics'];
-const S={profile:{},banner:{},memo:{},levels:{},route:{},weekly:{},quests:{},tribes:{},achievements:{},zodiac:{},steps:{},mats:{}},D={};for(const k of COL)S[k]={};
+const S={profile:{},banner:{},memo:{},levels:{},route:{},weekly:{},todo:{},quests:{},tribes:{},achievements:{},zodiac:{},steps:{},mats:{}},D={};for(const k of COL)S[k]={};
 const got={};let db=null,owner=false,dbState='wait',limit=60,open=true,snapDate='';
 const F={};for(const k of['achievements','items',...COL])F[k]={q:'',st:'all',kind:'',cat:'',buy:'',src:'',sort:''};
 /* 왼쪽 분류 메뉴가 있는 목록과 분류가 든 열 */
@@ -217,37 +217,42 @@ $('view').addEventListener('click',e=>{const a=e.target.closest('[data-gear]');i
 const todayCards=()=>`<div class="tcs">${flCard()}${questCard()}${gearCard()}</div>`;
 /* 주간 할일. 패션체크 정보는 auto.json의 fc {start 채점 시작, end 끝, theme 주제, picks 추천 장비 [부위, 힌트, {ja, ko, how 입수 방법, market 장터 거래, gil [shop 또는 again(예전 보상 재구매), 가격, [위치]]}], link 출처}, 시각은 한국 시간.
    체크는 progress.json의 weekly {항목: 체크한 날이나 주의 시작일}. 초기화 시각이 지나면 시작일이 달라져 저절로 풀림 */
-/* 체크 항목: [기록 이름, 화면 이름, 초기화, (있으면) 작은 글씨]. 여기에 줄을 넣거나 빼면 화면이 바뀜. 기록 이름은 겹치지 않는 영문으로.
-   초기화는 한국 시간: [시] = 매일 그 시각, [시, 요일] = 매주 (0 일요일 ~ 6 토요일) */
-const TODO={
-daily:[
-['mini','골드 소서 일일 복권',[0]],
-['supply','총사령부 조달',[5]],
-['squad','모험가 소대',[5]],
-['venture','집사 수행',[0],'매일 0시에 체크 해제']],
-weekly:[
-['jumbo','골드 소서 주간 복권',[21,6]],
-['squadweek','소대 주간 임무',[17,2]],
-['doma','도마 도읍지',[17,2]]],
-etc:[
-['custom','단골 거래',[17,2]],
-['workshop','무인도 공방',[17,2]]]};
 let FC=null;
 const kstNow=()=>new Date(Date.now()+324e5).toISOString().slice(0,16).replace('T',' ');
-const RESET={fc:[17,2]};for(const l of Object.values(TODO))for(const t of l)RESET[t[0]]=t[2];
-/* 지금이 속한 날이나 주의 시작일 */
-const since=k=>{const[h,w]=RESET[k];let d=Math.floor((Date.now()+324e5-h*36e5)/864e5);if(w!==undefined)d-=(d+11-w)%7;return new Date(d*864e5).toISOString().slice(0,10)};
-const wkStart=()=>since('fc'),ticked=k=>S.weekly[k]===since(k);
+/* 체크 항목의 처음 값: [기록 이름, 화면 이름, 풀리는 때]. 홈페이지의 '항목 편집'으로 바꾸면 progress.json의 todo {daily, weekly, etc}가 이것 대신 쓰임 */
+const TODO={
+daily:[['mini','골드 소서 일일 복권','d0'],['map','보물 지도 채집','d0'],['squad','모험가 소대','d5'],['venture','집사 수행','d0']],
+weekly:[['jumbo','골드 소서 주간 복권','s21'],['squadweek','소대 주간 임무','t17'],['doma','도마 도읍지','t17']],
+etc:[['custom','단골 거래','t17'],['tails','쿠로의 공상 수첩','t17'],['leve','길드 의뢰','p14']]};
+/* 풀리는 때(한국 시간): [화면 글씨, 시, 요일(0 일요일 ~ 6 토요일)], 또는 [화면 글씨, 0, null, 체크한 날부터 며칠] */
+const KIND={d0:['매일 0시에 풀림',0],d5:['매일 5시에 풀림',5],t17:['화요일 17시에 풀림',17,2],s21:['토요일 21시에 풀림',21,6],p7:['체크하고 7일 뒤 풀림',0,null,7],p14:['체크하고 14일 뒤 풀림',0,null,14]};
+const todo=g=>Array.isArray(S.todo[g])?S.todo[g].filter(t=>Array.isArray(t)&&KIND[t[2]]):TODO[g];
+const kindOf=k=>{for(const g in TODO)for(const t of todo(g))if(t[0]===k)return t[2];return't17'};
+/* 지금이 속한 날이나 주의 시작일. 체크하면 이 날짜를 적고, 시각은 남기지 않음 */
+const since=k=>{const[,h,w]=KIND[kindOf(k)];let d=Math.floor((Date.now()+324e5-h*36e5)/864e5);if(w!=null)d-=(d+11-w)%7;return new Date(d*864e5).toISOString().slice(0,10)};
+const freeOn=k=>new Date((dn(S.weekly[k])+KIND[kindOf(k)][3])*864e5).toISOString().slice(0,10);
+const wkStart=()=>since('fc'),ticked=k=>!!S.weekly[k]&&(KIND[kindOf(k)][3]?freeOn(k)>kst():S.weekly[k]===since(k));
 const WD='일월화수목금토',mdw=s=>`${+s.slice(5,7)}/${+s.slice(8,10)}(${WD[new Date(s.slice(0,10)).getUTCDay()]}) ${s.slice(11)}`;
 const fcBuy=x=>[x.how,'market'in x&&(x.market?'장터 구매 가능':'장터 불가'),x.gil?x.gil[0]==='shop'?`상점 ${n(x.gil[1])}길${x.gil[2].length?` (${x.gil[2].join(', ')} 등)`:''}`:`받은 적 있으면 ${n(x.gil[1])}길 재구매`:x.gil===0&&'상점 없음'].filter(Boolean).map(t=>`<span>${esc(t)}</span>`).join(' · ');
 const SHIRT=["0 0 640 512","M211.8 0c7.8 0 14.3 5.7 16.7 13.2C240.8 51.9 277.1 80 320 80s79.2-28.1 91.5-66.8C413.9 5.7 420.4 0 428.2 0l12.600 0c22.500 0 44.200 7.900 61.500 22.300L628.500 127.400c6.600 5.500 10.700 13.500 11.400 22.100s-2.100 17.100-7.800 23.600l-56 64c-11.400 13.100-31.200 14.600-44.600 3.500L480 197.700 480 448c0 35.300-28.700 64-64 64l-192 0c-35.300 0-64-28.700-64-64l0-250.300-51.500 42.900c-13.300 11.100-33.100 9.600-44.600-3.500l-56-64c-5.700-6.500-8.500-15-7.800-23.600s4.800-16.600 11.400-22.100L137.700 22.300C155 7.900 176.700 0 199.200 0l12.600 0z"];
 const CAL=["0 0 448 512", "M128 0c17.7 0 32 14.3 32 32l0 32 128 0 0-32c0-17.7 14.3-32 32-32s32 14.3 32 32l0 32 48 0c26.5 0 48 21.5 48 48l0 48L0 160l0-48C0 85.5 21.5 64 48 64l48 0 0-32c0-17.7 14.3-32 32-32zM0 192l448 0 0 272c0 26.5-21.5 48-48 48L48 512c-26.5 0-48-21.5-48-48L0 192zM329 305c9.4-9.4 9.4-24.6 0-33.9s-24.6-9.4-33.9 0l-95 95-47-47c-9.4-9.4-24.6-9.4-33.9 0s-9.4 24.6 0 33.9l64 64c9.4 9.4 24.6 9.4 33.9 0L329 305z"],ETC=["0 0 512 512", "M152.1 38.2c9.9 8.9 10.7 24 1.8 33.9l-72 80c-4.4 4.9-10.6 7.8-17.2 7.9s-12.9-2.4-17.6-7L7 113C-2.3 103.6-2.3 88.4 7 79s24.6-9.4 33.9 0l22.1 22.1 55.1-61.2c8.9-9.9 24-10.7 33.9-1.8zm0 160c9.9 8.9 10.7 24 1.8 33.9l-72 80c-4.4 4.9-10.6 7.8-17.2 7.9s-12.9-2.4-17.6-7L7 273c-9.4-9.4-9.4-24.6 0-33.9s24.6-9.4 33.9 0l22.1 22.1 55.1-61.2c8.9-9.9 24-10.7 33.9-1.8zM224 96c0-17.7 14.3-32 32-32l224 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-224 0c-17.7 0-32-14.3-32-32zm0 160c0-17.7 14.3-32 32-32l224 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-224 0c-17.7 0-32-14.3-32-32zM160 416c0-17.7 14.3-32 32-32l288 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-288 0c-17.7 0-32-14.3-32-32zM48 368a48 48 0 1 1 0 96 48 48 0 1 1 0-96z"];
-const chips=L=>L.map(([k,l,[h,w],m])=>{const on=ticked(k);return `<div class="rt${on?' on':''}"><button class="box" data-wk="${k}" aria-pressed="${on}" aria-label="${esc(l)}" ${canEdit('weekly')?'':'disabled'}>${tick}</button><span><strong>${esc(l)}</strong><small>${m||`${w===undefined?'매일':WD[w]+'요일'} ${h}시 초기화`}</small></span></div>`}).join('');
-const todoCard=(i,t,L)=>L.length?`<div class="tc td">${ico(i)}<small>${t}</small>${chips(L)}</div>`:'';
-const dailyHtml=()=>got.weekly&&TODO.daily.length?`<section class="step today"><h3><b>Daily</b><strong>${TODO.daily.filter(t=>ticked(t[0])).length} / ${TODO.daily.length}</strong></h3><div class="rts dy">${chips(TODO.daily)}</div></section>`:'';
+let tdEdit=false;
+const chips=g=>tdEdit?todo(g).map(([k,l,m])=>`<div class="rt te" data-g2="${g}" data-id2="${esc(k)}"><input data-te="name" value="${esc(l)}" maxlength="40" autocomplete="off" aria-label="항목 이름"><select data-te="kind" aria-label="${esc(l)} 풀리는 때">${Object.entries(KIND).map(([v,x])=>`<option value="${v}"${v===m?' selected':''}>${x[0]}</option>`).join('')}</select><button class="fold" data-td="del" aria-label="${esc(l)} 삭제">삭제</button></div>`).join('')+`<button class="fold" data-td="add" data-g2="${g}">+ 항목 추가</button>`:
+ todo(g).map(([k,l,m])=>{const on=ticked(k);return `<div class="rt${on?' on':''}"><button class="box" data-wk="${esc(k)}" aria-pressed="${on}" aria-label="${esc(l)}" ${canEdit('weekly')?'':'disabled'}>${tick}</button><span><strong>${esc(l)}</strong><small>${on&&KIND[m][3]?md(freeOn(k))+'에 풀림':KIND[m][0]}</small></span></div>`}).join('');
+const todoCard=(i,t,g)=>tdEdit||todo(g).length?`<div class="tc td">${ico(i)}<small>${t}</small>${chips(g)}</div>`:'';
+const tdBtn=()=>canEdit('todo')?`<button class="fold" data-td="edit">${tdEdit?'편집 끝내기':'항목 편집'}</button>`:'';
+const dailyHtml=()=>{if(!canEdit('todo'))tdEdit=false;const L=todo('daily');return got.weekly&&(L.length||canEdit('todo'))?`<section class="step today"><h3><b>Daily</b>${tdBtn()}<strong>${L.filter(t=>ticked(t[0])).length} / ${L.length}</strong></h3><div class="rts dy">${chips('daily')}</div></section>`:''};
+/* 항목 편집: 이름과 풀리는 때는 고치는 즉시 저장하고 화면은 다시 만들지 않음 (다음 칸으로 넘어갈 때 커서를 잃지 않게) */
+$('view').addEventListener('click',e=>{const b=e.target.closest('[data-td]');if(!b||!canEdit('todo'))return;const a=b.dataset.td;if(a==='edit'){tdEdit=!tdEdit;render();return}
+ const g=b.closest('[data-g2]').dataset.g2,old=S.todo[g]||0,L=todo(g);
+ if(a==='add'){const k='u'+Math.random().toString(36).slice(2,8);save('todo',g,[...L,[k,'새 항목',g==='daily'?'d0':'t17']]);const i=$('view').querySelector(`[data-id2="${k}"] input`);i.focus();i.select();return}
+ const k=b.closest('[data-id2]').dataset.id2;save('todo',g,L.filter(t=>t[0]!==k));say(`${L.find(t=>t[0]===k)[1]}: 삭제`,()=>save('todo',g,old))});
+$('view').addEventListener('change',e=>{const x=e.target,f=x.dataset.te;if(!f||!canEdit('todo'))return;const c=x.closest('[data-id2]'),g=c.dataset.g2,L=todo(g).map(t=>[...t]),t=L.find(t=>t[0]===c.dataset.id2);
+ if(f==='name'){const v=x.value.trim();if(!v){x.value=t[1];return}t[1]=v}else t[2]=x.value;S.todo={...S.todo,[g]:L};put('todo',{[g]:L});say(`${t[1]}: 저장`)});
+$('view').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing&&e.target.dataset.te==='name')e.target.blur()});
 function weekHtml(){if(!got.weekly)return'';const w=wkStart(),on=ticked('fc'),t=kstNow(),f=FC&&FC.end>=t&&dn(FC.end)-dn(w)<=7?FC:null,url=/^https:\/\/game8\.jp\//.test(FC&&FC.link)?FC.link:'https://game8.jp/ff14/360622';
- return `<div class="band"><h2>주간 할일</h2><div class="tcs wks"><div class="tc wk${on?' on':''}"><button class="box" data-wk="fc" aria-pressed="${on}" aria-label="패션체크" ${canEdit('weekly')?'':'disabled'}>${tick}</button>${ico(SHIRT)}<small><a href="${url}" target="_blank" rel="noopener" title="${f?esc(`주제: ${f.theme}, ${f.start>t?mdw(f.start)+'부터':mdw(f.end)+'까지'} (출처 Game8)`):'출처 Game8'}">패션체크</a></small>`+
- (f?f.picks.map(([p,,x])=>`<div class="fc"><p><span>${esc(p)}</span><strong lang="ja">${esc(x.ja)}</strong>${x.ko&&x.ko!==x.ja?`<wbr><span>(${esc(x.ko)})</span>`:''}</p><em>${fcBuy(x)}</em></div>`).join(''):'<strong>이번 주 정보 준비 중</strong><em>올라오면 자동으로 표시됩니다</em>')+`</div>${todoCard(CAL,'Weekly',TODO.weekly)}${todoCard(ETC,'기타',TODO.etc)}</div></div>`}
+ return `<div class="band"><div class="top"><h2>주간 할일</h2>${tdBtn()}</div><div class="tcs wks"><div class="tc wk${on?' on':''}"><button class="box" data-wk="fc" aria-pressed="${on}" aria-label="패션체크" ${canEdit('weekly')?'':'disabled'}>${tick}</button>${ico(SHIRT)}<small><a href="${url}" target="_blank" rel="noopener" title="${f?esc(`주제: ${f.theme}, ${f.start>t?mdw(f.start)+'부터':mdw(f.end)+'까지'} (출처 Game8)`):'출처 Game8'}">패션체크</a></small>`+
+ (f?f.picks.map(([p,,x])=>`<div class="fc"><p><span>${esc(p)}</span><strong lang="ja">${esc(x.ja)}</strong>${x.ko&&x.ko!==x.ja?`<wbr><span>(${esc(x.ko)})</span>`:''}</p><em>${fcBuy(x)}</em></div>`).join(''):'<strong>이번 주 정보 준비 중</strong><em>올라오면 자동으로 표시됩니다</em>')+`</div>${todoCard(CAL,'Weekly','weekly')}${todoCard(ETC,'기타','etc')}</div></div>`}
 $('view').addEventListener('click',e=>{const b=e.target.closest('[data-wk]');if(!b||!canEdit('weekly'))return;const k=b.dataset.wk,old=S.weekly[k]||0,on=ticked(k);save('weekly',k,on?0:since(k));say(`${b.getAttribute('aria-label')}: ${on?'체크 해제':'완료'}`,()=>save('weekly',k,old))});
 function ddayHtml(){if(!D.events)return'';const now=dn(kst()),t=new Date(Date.now()+324e5).toISOString().slice(0,16).replace('T',' ');
  const L=D.events.ev.filter(e=>(e[2]||e[1].slice(0,10)+' 23:59')>=t).map(e=>{const on=e[1]<=t&&!!e[2];return{e,on,n:Math.max(0,dn(on?e[2]:e[1])-now)}}).sort((a,b)=>b.on-a.on||a.n-b.n);
