@@ -226,6 +226,8 @@ weekly:[['tails','쿠로의 공상 수첩','t17'],['faux','총당님의 환상�
 etc:[['doma','도마 도읍지','t17'],['custom','단골 거래','t17'],['island','무인도 공방','t17'],['jumbo','골드 소서 주간 복권','s21'],['leve','길드 의뢰','p14']]};
 /* 풀리는 때(한국 시간): [화면 글씨, 시, 요일(0 일요일 ~ 6 토요일)], 또는 [화면 글씨, 0, null, 체크한 날부터 며칠] */
 const KIND={d0:['매일 0시에 풀림',0],d5:['매일 5시에 풀림',5],t17:['화요일 17시에 풀림',17,2],s21:['토요일 21시에 풀림',21,6],p7:['체크하고 7일 뒤 풀림',0,null,7],p14:['체크하고 14일 뒤 풀림',0,null,14]};
+/* 이름 옆 괄호에 넣는 짧은 글씨 */
+const AT={d0:'매일 0시',d5:'매일 5시',t17:'화 17시',s21:'토 21시',p7:'7일마다',p14:'14일마다'};
 const todo=g=>Array.isArray(S.todo[g])?S.todo[g].filter(t=>Array.isArray(t)&&KIND[t[2]]):TODO[g];
 const kindOf=k=>{for(const g in TODO)for(const t of todo(g))if(t[0]===k)return t[2];return't17'};
 /* 지금이 속한 날이나 주의 시작일. 체크하면 이 날짜를 적고, 시각은 남기지 않음 */
@@ -238,7 +240,7 @@ const SHIRT=["0 0 640 512","M211.8 0c7.8 0 14.3 5.7 16.7 13.2C240.8 51.9 277.1 8
 const SWORDS=["0 0 512 512","M468 44L460 95L185 369L226 410L197 440L151 395L109 437L106 460L82 484L28 430L52 406L75 403L117 361L72 315L102 286L143 327L417 52zM44 44L95 52L369 327L410 286L440 315L395 361L437 403L460 406L484 430L430 484L406 460L403 437L361 395L315 440L286 410L327 369L52 95z"];
 let tdEdit=false;
 const chips=g=>tdEdit?todo(g).map(([k,l,m])=>`<div class="rt te" data-g2="${g}" data-id2="${esc(k)}"><input data-te="name" value="${esc(l)}" maxlength="40" autocomplete="off" aria-label="항목 이름"><select data-te="kind" aria-label="${esc(l)} 풀리는 때">${Object.entries(KIND).map(([v,x])=>`<option value="${v}"${v===m?' selected':''}>${x[0]}</option>`).join('')}</select><button class="fold" data-td="del" aria-label="${esc(l)} 삭제">삭제</button></div>`).join('')+`<button class="fold" data-td="add" data-g2="${g}">+ 항목 추가</button>`:
- todo(g).map(([k,l,m])=>{const on=ticked(k);return `<div class="rt${on?' on':''}"><button class="box" data-wk="${esc(k)}" aria-pressed="${on}" aria-label="${esc(l)}" ${canEdit('weekly')?'':'disabled'}>${tick}</button><span><strong>${esc(l)}</strong><small>${on&&KIND[m][3]?md(freeOn(k))+'에 풀림':KIND[m][0]}</small></span></div>`}).join('');
+ todo(g).map(([k,l,m])=>{const on=ticked(k);return `<div class="rt${on?' on':''}"><button class="box" data-wk="${esc(k)}" aria-pressed="${on}" aria-label="${esc(l)}" ${canEdit('weekly')?'':'disabled'}>${tick}</button><span><strong>${esc(l)}</strong> <small class="at">(${on&&KIND[m][3]?md(freeOn(k)):AT[m]})</small></span></div>`}).join('');
 const todoCard=(i,t,g)=>tdEdit||todo(g).length?`<div class="tc td">${ico(i)}<small>${t}</small>${chips(g)}</div>`:'';
 const PEN=["0 0 512 512","M362.7 19.3L314.3 67.7 444.3 197.7l48.4-48.4c25-25 25-65.5 0-90.5L453.3 19.3c-25-25-65.5-25-90.5 0zm-71 71L58.6 323.5c-10.4 10.4-18 23.3-22.2 37.4L1 481.2C-1.5 489.7 .8 498.8 7 505s15.3 8.5 23.7 6.1l120.3-35.4c14.1-4.2 27-11.8 37.4-22.2L421.7 220.3 291.7 90.3z"];
 const tdBtn=()=>canEdit('todo')?tdEdit?`<button class="fold" data-td="edit">편집 끝내기</button>`:`<button class="fold pen" data-td="edit" aria-label="항목 편집" title="항목 편집">${ico(PEN)}</button>`:'';
