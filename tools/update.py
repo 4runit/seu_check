@@ -138,6 +138,35 @@ def new_rows(k):
     return rows
 
 
+# ---- 무작위 임무: 멘토의 대상 임무 ----
+EX = ['신생 에오르제아', '창천의 이슈가르드', '홍련의 해방자', '칠흑의 반역자', '효월의 종언', '황금의 유산']
+
+
+def mentor_rows():
+    """게임 데이터에서 멘토 대상으로 표시된 임무 중 data/mentor.json에 없는 것. 여는 방법은 비워 둠"""
+    have = {r[0] for r in json.loads((ROOT / 'data/mentor.json').read_text(encoding='utf-8'))}
+    rows, last = [], 0
+    while True:
+        q = {'fields': 'Name,MentorRoulette,AllianceRoulette,ClassJobLevelRequired,ContentType@as(raw),RequiredExVersion@as(raw)', 'language': 'ja', 'limit': 500}
+        got = json.loads(get('https://v2.xivapi.com/api/sheet/ContentFinderCondition?' + urllib.parse.urlencode({**q, **({'after': last} if last else {})})))['rows']
+        if not got:
+            break
+        rows += got
+        last = got[-1]['row_id']
+    flag = [r for r in rows if r['fields']['MentorRoulette'] and r['fields']['Name']]
+    if len(flag) < len(have) * .9:
+        raise RuntimeError('목록 크기가 이상함')
+    fresh, out = [r for r in flag if r['row_id'] not in have], []
+    head, table = ko('ContentFinderCondition') if fresh else ([], {})
+    for r in fresh:
+        f, k = r['fields'], table.get(r['row_id'])
+        name = (k[head.index('Name')].strip() if k else '') or f['Name']
+        t, ex = f['ContentType@as(raw)'], f['RequiredExVersion@as(raw)']
+        kind = {2: '던전', 3: '길드 작전', 4: '고난도 토벌전' if re.match('극 |極', name) else '토벌전'}.get(t, '연합 레이드' if f['AllianceRoulette'] else '일반 레이드')
+        out.append([r['row_id'], name, '', f['ClassJobLevelRequired'], kind, EX[ex] if ex < len(EX) else '', [], 0])
+    return out
+
+
 # ---- 이벤트 ----
 NAMES = [('星芒祭', '별빛축제', '🎄'), ('降神祭', '강신제', '🎍'), ('ヴァレンティオン', '발렌티온데이', '💝'), ('プリンセスデー', '프린세스데이', '🎎'), ('エッグハント', '알 사냥 축제', '🥚'), ('新生祭', '신생제', '🎂'), ('紅蓮祭', '불꽃축제', '🎆'), ('守護天節', '수호천절', '🎃'), ('ゴールドソーサー・フェスティバル', '골드 소서 페스티벌', '🎰'), ('モグモグ★コレクション', '모그모그★컬렉션', '🐾'), ('無料ログインキャンペーン', '무료 로그인 캠페인', '🎮'), ('スクリーンショットキャンペーン', '스크린샷 캠페인', '📷')]
 # 표에 없는 게임 안 행사는 일본어 제목 그대로 넣음. 상품, 매장, SNS 추첨은 뺌
@@ -350,6 +379,9 @@ def main():
         rows = part('새 항목 ' + k, new_rows, k)
         if rows is not None:
             new['new'][k] = rows
+    rows = part('무멘토 임무', mentor_rows)
+    if rows is not None:
+        new['new']['mentor'] = rows
     ev = part('이벤트', events)
     if ev is not None:
         now = NOW.strftime('%Y-%m-%d %H:%M')
