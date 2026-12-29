@@ -44,7 +44,7 @@ const page=()=>{const h=location.hash.slice(1);return LOOK.some(l=>l[0]===h)?'it
 const waitMsg=()=>dbState==='wait'?'저장된 기록을 불러오는 중입니다.':'지금은 이 기록을 불러올 수 없습니다. 잠시 뒤 다시 열어 주세요.';
 function home(){
  const rows=PAGES.slice(2).filter(p=>p[0]!=='memo').flatMap(p=>p[0]==='items'?LOOK:[p]).map(([k,l])=>{const s=stat(k),ok=s&&live(k);return `<a href="#${k}"><h3>${l}</h3><b>${ok?n(s[0]):'–'}<small> / ${s?n(s[1]):'–'}${k==='tribes'?' 단계':''}${ok?` (${pct(s)}%)`:''}</small></b><span class="bar"><i style="width:${ok?pct(s):0}%"></i></span></a>`}).join('');
- const nx=`<div class="band"><h2>오늘의 추천</h2>${routeHtml(1)}${todayCards()}</div>`+weekHtml()+ddayHtml();
+ const nx=`<div class="band"><h2>오늘의 추천</h2>${dailyHtml()}${routeHtml(1)}${todayCards()}</div>`+weekHtml()+ddayHtml();
  return `<div class="band"><h2>현재 진행도</h2><div class="bars">${rows}</div></div>${nx}`}
 const row=(k,id,on,main,sub='',pt='',em='',im='')=>`<div class="row${im?' ic':''}"><button class="box" data-k="${k}" data-id="${id}" aria-pressed="${on}" aria-label="${esc(main)}" ${canEdit(k)?'':'disabled'}>${tick}</button>${im}<span><b>${esc(main)}</b>${sub?`<small>${esc(sub)}</small>`:''}${em?`<em>${esc(em)}</em>`:''}</span><span class="pt">${esc(pt)}</span></div>`;
 const BUY=[['m','장터 구매 가능'],['g','상점에서 길로 구매'],['x','재화로 교환'],['o','온라인 스토어'],['-','구매 불가']];
@@ -216,17 +216,39 @@ function gearCard(){const g=gearNow();if(!g)return'';const h=ico(NAVI.relics)+'<
 $('view').addEventListener('click',e=>{const a=e.target.closest('[data-gear]');if(a)gv=a.dataset.gear});
 const todayCards=()=>`<div class="tcs">${flCard()}${questCard()}${gearCard()}</div>`;
 /* 주간 할일. 패션체크 정보는 auto.json의 fc {start 채점 시작, end 끝, theme 주제, picks 추천 장비 [부위, 힌트, {ja, ko, how 입수 방법, market 장터 거래, gil [shop 또는 again(예전 보상 재구매), 가격, [위치]]}], link 출처}, 시각은 한국 시간.
-   체크는 progress.json의 weekly {fc: 체크한 주의 시작일}. 화요일 17시에 주가 바뀌면 값이 달라져 저절로 풀림 */
+   체크는 progress.json의 weekly {항목: 체크한 날이나 주의 시작일}. 초기화 시각이 지나면 시작일이 달라져 저절로 풀림 */
+/* 체크 항목: [기록 이름, 화면 이름, 초기화, (있으면) 작은 글씨]. 여기에 줄을 넣거나 빼면 화면이 바뀜. 기록 이름은 겹치지 않는 영문으로.
+   초기화는 한국 시간: [시] = 매일 그 시각, [시, 요일] = 매주 (0 일요일 ~ 6 토요일) */
+const TODO={
+daily:[
+['mini','골드 소서 일일 복권',[0]],
+['supply','총사령부 조달',[5]],
+['squad','모험가 소대',[5]],
+['venture','집사 수행',[0],'매일 0시에 체크 해제']],
+weekly:[
+['jumbo','골드 소서 주간 복권',[21,6]],
+['squadweek','소대 주간 임무',[17,2]],
+['doma','도마 도읍지',[17,2]]],
+etc:[
+['custom','단골 거래',[17,2]],
+['workshop','무인도 공방',[17,2]]]};
 let FC=null;
 const kstNow=()=>new Date(Date.now()+324e5).toISOString().slice(0,16).replace('T',' ');
-const wkStart=()=>{const d=Math.floor((Date.now()+324e5-17*36e5)/864e5);return new Date((d-(d-5)%7)*864e5).toISOString().slice(0,10)};
+const RESET={fc:[17,2]};for(const l of Object.values(TODO))for(const t of l)RESET[t[0]]=t[2];
+/* 지금이 속한 날이나 주의 시작일 */
+const since=k=>{const[h,w]=RESET[k];let d=Math.floor((Date.now()+324e5-h*36e5)/864e5);if(w!==undefined)d-=(d+11-w)%7;return new Date(d*864e5).toISOString().slice(0,10)};
+const wkStart=()=>since('fc'),ticked=k=>S.weekly[k]===since(k);
 const WD='일월화수목금토',mdw=s=>`${+s.slice(5,7)}/${+s.slice(8,10)}(${WD[new Date(s.slice(0,10)).getUTCDay()]}) ${s.slice(11)}`;
 const fcBuy=x=>[x.how,'market'in x&&(x.market?'장터 구매 가능':'장터 불가'),x.gil?x.gil[0]==='shop'?`상점 ${n(x.gil[1])}길${x.gil[2].length?` (${x.gil[2].join(', ')} 등)`:''}`:`받은 적 있으면 ${n(x.gil[1])}길 재구매`:x.gil===0&&'상점 없음'].filter(Boolean).map(t=>`<span>${esc(t)}</span>`).join(' · ');
 const SHIRT=["0 0 640 512","M211.8 0c7.8 0 14.3 5.7 16.7 13.2C240.8 51.9 277.1 80 320 80s79.2-28.1 91.5-66.8C413.9 5.7 420.4 0 428.2 0l12.600 0c22.500 0 44.200 7.900 61.500 22.300L628.500 127.400c6.600 5.500 10.700 13.500 11.400 22.100s-2.100 17.100-7.800 23.600l-56 64c-11.400 13.100-31.200 14.600-44.600 3.500L480 197.700 480 448c0 35.300-28.700 64-64 64l-192 0c-35.300 0-64-28.700-64-64l0-250.300-51.500 42.900c-13.300 11.100-33.100 9.600-44.600-3.500l-56-64c-5.700-6.500-8.500-15-7.800-23.600s4.800-16.600 11.400-22.100L137.700 22.300C155 7.900 176.700 0 199.200 0l12.600 0z"];
-function weekHtml(){if(!got.weekly)return'';const w=wkStart(),on=S.weekly.fc===w,t=kstNow(),f=FC&&FC.end>=t&&dn(FC.end)-dn(w)<=7?FC:null,url=/^https:\/\/game8\.jp\//.test(FC&&FC.link)?FC.link:'https://game8.jp/ff14/360622';
+const CAL=["0 0 448 512", "M128 0c17.7 0 32 14.3 32 32l0 32 128 0 0-32c0-17.7 14.3-32 32-32s32 14.3 32 32l0 32 48 0c26.5 0 48 21.5 48 48l0 48L0 160l0-48C0 85.5 21.5 64 48 64l48 0 0-32c0-17.7 14.3-32 32-32zM0 192l448 0 0 272c0 26.5-21.5 48-48 48L48 512c-26.5 0-48-21.5-48-48L0 192zM329 305c9.4-9.4 9.4-24.6 0-33.9s-24.6-9.4-33.9 0l-95 95-47-47c-9.4-9.4-24.6-9.4-33.9 0s-9.4 24.6 0 33.9l64 64c9.4 9.4 24.6 9.4 33.9 0L329 305z"],ETC=["0 0 512 512", "M152.1 38.2c9.9 8.9 10.7 24 1.8 33.9l-72 80c-4.4 4.9-10.6 7.8-17.2 7.9s-12.9-2.4-17.6-7L7 113C-2.3 103.6-2.3 88.4 7 79s24.6-9.4 33.9 0l22.1 22.1 55.1-61.2c8.9-9.9 24-10.7 33.9-1.8zm0 160c9.9 8.9 10.7 24 1.8 33.9l-72 80c-4.4 4.9-10.6 7.8-17.2 7.9s-12.9-2.4-17.6-7L7 273c-9.4-9.4-9.4-24.6 0-33.9s24.6-9.4 33.9 0l22.1 22.1 55.1-61.2c8.9-9.9 24-10.7 33.9-1.8zM224 96c0-17.7 14.3-32 32-32l224 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-224 0c-17.7 0-32-14.3-32-32zm0 160c0-17.7 14.3-32 32-32l224 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-224 0c-17.7 0-32-14.3-32-32zM160 416c0-17.7 14.3-32 32-32l288 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-288 0c-17.7 0-32-14.3-32-32zM48 368a48 48 0 1 1 0 96 48 48 0 1 1 0-96z"];
+const chips=L=>L.map(([k,l,[h,w],m])=>{const on=ticked(k);return `<div class="rt${on?' on':''}"><button class="box" data-wk="${k}" aria-pressed="${on}" aria-label="${esc(l)}" ${canEdit('weekly')?'':'disabled'}>${tick}</button><span><strong>${esc(l)}</strong><small>${m||`${w===undefined?'매일':WD[w]+'요일'} ${h}시 초기화`}</small></span></div>`}).join('');
+const todoCard=(i,t,L)=>L.length?`<div class="tc td">${ico(i)}<small>${t}</small>${chips(L)}</div>`:'';
+const dailyHtml=()=>got.weekly&&TODO.daily.length?`<section class="step today"><h3><b>Daily</b><strong>${TODO.daily.filter(t=>ticked(t[0])).length} / ${TODO.daily.length}</strong></h3><div class="rts dy">${chips(TODO.daily)}</div></section>`:'';
+function weekHtml(){if(!got.weekly)return'';const w=wkStart(),on=ticked('fc'),t=kstNow(),f=FC&&FC.end>=t&&dn(FC.end)-dn(w)<=7?FC:null,url=/^https:\/\/game8\.jp\//.test(FC&&FC.link)?FC.link:'https://game8.jp/ff14/360622';
  return `<div class="band"><h2>주간 할일</h2><div class="tcs wks"><div class="tc wk${on?' on':''}"><button class="box" data-wk="fc" aria-pressed="${on}" aria-label="패션체크" ${canEdit('weekly')?'':'disabled'}>${tick}</button>${ico(SHIRT)}<small><a href="${url}" target="_blank" rel="noopener" title="${f?esc(`주제: ${f.theme}, ${f.start>t?mdw(f.start)+'부터':mdw(f.end)+'까지'} (출처 Game8)`):'출처 Game8'}">패션체크</a></small>`+
- (f?f.picks.map(([p,,x])=>`<div class="fc"><p><span>${esc(p)}</span><strong lang="ja">${esc(x.ja)}</strong>${x.ko&&x.ko!==x.ja?`<wbr><span>(${esc(x.ko)})</span>`:''}</p><em>${fcBuy(x)}</em></div>`).join(''):'<strong>이번 주 정보 준비 중</strong><em>올라오면 자동으로 표시됩니다</em>')+`</div></div></div>`}
-$('view').addEventListener('click',e=>{const b=e.target.closest('[data-wk]');if(!b||!canEdit('weekly'))return;const k=b.dataset.wk,old=S.weekly[k]||0,on=old===wkStart();save('weekly',k,on?0:wkStart());say(`${b.getAttribute('aria-label')}: ${on?'체크 해제':'이번 주 완료'}`,()=>save('weekly',k,old))});
+ (f?f.picks.map(([p,,x])=>`<div class="fc"><p><span>${esc(p)}</span><strong lang="ja">${esc(x.ja)}</strong>${x.ko&&x.ko!==x.ja?`<wbr><span>(${esc(x.ko)})</span>`:''}</p><em>${fcBuy(x)}</em></div>`).join(''):'<strong>이번 주 정보 준비 중</strong><em>올라오면 자동으로 표시됩니다</em>')+`</div>${todoCard(CAL,'Weekly',TODO.weekly)}${todoCard(ETC,'기타',TODO.etc)}</div></div>`}
+$('view').addEventListener('click',e=>{const b=e.target.closest('[data-wk]');if(!b||!canEdit('weekly'))return;const k=b.dataset.wk,old=S.weekly[k]||0,on=ticked(k);save('weekly',k,on?0:since(k));say(`${b.getAttribute('aria-label')}: ${on?'체크 해제':'완료'}`,()=>save('weekly',k,old))});
 function ddayHtml(){if(!D.events)return'';const now=dn(kst()),t=new Date(Date.now()+324e5).toISOString().slice(0,16).replace('T',' ');
  const L=D.events.ev.filter(e=>(e[2]||e[1].slice(0,10)+' 23:59')>=t).map(e=>{const on=e[1]<=t&&!!e[2];return{e,on,n:Math.max(0,dn(on?e[2]:e[1])-now)}}).sort((a,b)=>b.on-a.on||a.n-b.n);
  return L.length?`<div class="band"><h2>D-Day</h2><div class="tcs dds">${L.map(({e,on,n})=>`<a class="tc" href="${e[3]}" target="_blank" rel="noopener"><i aria-hidden="true">${e[4]}</i><strong>${esc(e[0])}</strong><b>${n?'D-'+n:'D-DAY'}</b><em>${e[2]?`<span>${md(e[1])} ~</span> <span>${md(e[2])}</span>`:`<span>${md(e[1])} 시작</span>`}</em></a>`).join('')}</div></div>`:''}
