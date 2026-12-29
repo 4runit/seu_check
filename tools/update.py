@@ -9,7 +9,7 @@ import csv, datetime, hashlib, html, io, json, os, pathlib, re, sys, time, urlli
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = pathlib.Path(sys.argv[1]) / 'auto.json'
-KINDS = ['achievements', 'mounts', 'minions', 'hairstyles', 'orchestrions', 'fashions', 'facewear', 'relics']
+KINDS = ['achievements', 'mounts', 'minions', 'hairstyles', 'orchestrions', 'fashions', 'facewear', 'cards', 'relics']
 API = 'https://ffxivcollect.com/api/'
 KO = 'https://raw.githubusercontent.com/Ra-Workspace/ffxiv-datamining-ko/master/csv/'
 LODE = 'https://jp.finalfantasyxiv.com/lodestone/topics/'
@@ -56,7 +56,7 @@ def owned(cid, old):
 
 
 # ---- 새 항목 ----
-SRC = {'Achievement': '업적', 'Trial': '토벌전', 'Quest': '퀘스트', 'PvP': 'PvP', 'Cosmic Exploration': '우주 개척', 'Event': '이벤트', 'Allied Society': '우호부족', 'Wondrous Tails': '공상 수첩', 'Raid': '레이드', 'Occult Crescent': '초승달 섬', 'Island Sanctuary': '무인도 개척', 'Gold Saucer': '골드 소서', 'Deep Dungeon': '딥 던전', 'V&C Dungeon': '특수 던전', 'Skybuilders': '이슈가르드 부흥', 'FATE': '돌발 임무', 'Purchase': '상점', 'Treasure Hunt': '보물찾기', 'Hunts': '마물 사냥', 'Bozja': '보즈야', 'Chaotic Raid': '멸 연합 레이드', 'Eureka': '에우레카', 'Crafting': '제작', 'Gathering': '채집', 'Other': '기타', 'Dungeon': '던전', 'Voyages': '탐사', 'Venture': '집사'}
+SRC = {'NPC': 'NPC 대전', 'Achievement': '업적', 'Trial': '토벌전', 'Quest': '퀘스트', 'PvP': 'PvP', 'Cosmic Exploration': '우주 개척', 'Event': '이벤트', 'Allied Society': '우호부족', 'Wondrous Tails': '공상 수첩', 'Raid': '레이드', 'Occult Crescent': '초승달 섬', 'Island Sanctuary': '무인도 개척', 'Gold Saucer': '골드 소서', 'Deep Dungeon': '딥 던전', 'V&C Dungeon': '특수 던전', 'Skybuilders': '이슈가르드 부흥', 'FATE': '돌발 임무', 'Purchase': '상점', 'Treasure Hunt': '보물찾기', 'Hunts': '마물 사냥', 'Bozja': '보즈야', 'Chaotic Raid': '멸 연합 레이드', 'Eureka': '에우레카', 'Crafting': '제작', 'Gathering': '채집', 'Other': '기타', 'Dungeon': '던전', 'Voyages': '탐사', 'Venture': '집사'}
 _csv = {}
 
 
@@ -74,6 +74,9 @@ def ko_name(k, x):
             return r[1].strip() if r else ''
         if k == 'orchestrions':
             r = ko('Orchestrion')[1].get(x['id'])
+            return r[1].strip() if r else ''
+        if k == 'cards':
+            r = ko('TripleTriadCard')[1].get(x['id'])
             return r[1].strip() if r else ''
         head, items = ko('Item')
         r = items.get(x.get('item_id'))
@@ -106,7 +109,7 @@ def buy(x):
 def new_rows(k):
     mine = json.loads((ROOT / f'data/{k}.json').read_text(encoding='utf-8'))
     have = {r[0] for r in mine}
-    every = json.loads(get(API + k))['results']
+    every = json.loads(get(API + ('triad/cards' if k == 'cards' else k)))['results']
     fresh = [x for x in every if x['id'] not in have]
     if len(fresh) > 1500 or len(every) < len(have) * .9:
         raise RuntimeError('목록 크기가 이상함')
@@ -132,6 +135,9 @@ def new_rows(k):
         if k == 'orchestrions':
             row[7] = -1
             row += [cats.get(x['category']['id'], x['category']['name']), '', '']
+        elif k == 'cards':
+            n = x['stats']['formatted']
+            row += ['★' * x['stars'], {'Primal': '야만신', 'Scion': '새벽', 'Society': '수인', 'Garlean': '제국'}.get(x['type']['name'], ''), '', ' '.join(str(n[d]) for d in ('top', 'right', 'bottom', 'left')), x['number']]
         else:
             row += ['', '']
         rows.append(row)
