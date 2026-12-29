@@ -222,8 +222,8 @@ const kstNow=()=>new Date(Date.now()+324e5).toISOString().slice(0,16).replace('T
 /* 체크 항목의 처음 값: [기록 이름, 화면 이름, 풀리는 때]. 홈페이지의 '항목 편집'으로 바꾸면 progress.json의 todo {daily, weekly, etc}가 이것 대신 쓰임 */
 const TODO={
 daily:[['mini','골드 소서 일일 복권','d0'],['map','보물 지도 채집','d0'],['squad','모험가 소대','d5'],['venture','집사 수행','d0']],
-weekly:[['squadweek','소대 주간 임무','t17'],['doma','도마 도읍지','t17'],['custom','단골 거래','t17'],['tails','쿠로의 공상 수첩','t17']],
-etc:[['jumbo','골드 소서 주간 복권','s21'],['leve','길드 의뢰','p14']]};
+weekly:[['squadweek','소대 주간 임무','t17'],['doma','도마 도읍지','t17'],['custom','단골 거래','t17'],['tails','쿠로의 공상 수첩','t17'],['faux','총당님의 환상반','t17'],['island','무인도 공방','t17'],['hunt','주간 B급 마물 수배서','t17']],
+etc:[['jumbo','골드 소서 주간 복권','s21'],['ttt','트리플 트라이어드 대회','p14'],['leve','길드 의뢰','p14']]};
 /* 풀리는 때(한국 시간): [화면 글씨, 시, 요일(0 일요일 ~ 6 토요일)], 또는 [화면 글씨, 0, null, 체크한 날부터 며칠] */
 const KIND={d0:['매일 0시에 풀림',0],d5:['매일 5시에 풀림',5],t17:['화요일 17시에 풀림',17,2],s21:['토요일 21시에 풀림',21,6],p7:['체크하고 7일 뒤 풀림',0,null,7],p14:['체크하고 14일 뒤 풀림',0,null,14]};
 const todo=g=>Array.isArray(S.todo[g])?S.todo[g].filter(t=>Array.isArray(t)&&KIND[t[2]]):TODO[g];
