@@ -23,7 +23,7 @@ const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#
 /* '아이템' 한 페이지에 모은 목록. 순서 = 목차 순서, 기록은 목록마다 따로 저장 */
 const LOOK=[['mounts','탈것'],['minions','꼬마친구'],['fashions','패션 소품'],['facewear','얼굴 소품'],['hairstyles','헤어스타일']];
 const COL=['mounts','minions','hairstyles','orchestrions','fashions','facewear','relics'];
-const S={profile:{},banner:{},memo:{},levels:{},route:{},quests:{},tribes:{},achievements:{},zodiac:{},steps:{},mats:{}},D={};for(const k of COL)S[k]={};
+const S={profile:{},banner:{},memo:{},levels:{},route:{},weekly:{},quests:{},tribes:{},achievements:{},zodiac:{},steps:{},mats:{}},D={};for(const k of COL)S[k]={};
 const got={};let db=null,owner=false,dbState='wait',limit=60,open=true,snapDate='';
 const F={};for(const k of['achievements','items',...COL])F[k]={q:'',st:'all',kind:'',cat:'',buy:'',src:'',sort:''};
 /* 왼쪽 분류 메뉴가 있는 목록과 분류가 든 열 */
@@ -44,7 +44,7 @@ const page=()=>{const h=location.hash.slice(1);return LOOK.some(l=>l[0]===h)?'it
 const waitMsg=()=>dbState==='wait'?'저장된 기록을 불러오는 중입니다.':'지금은 이 기록을 불러올 수 없습니다. 잠시 뒤 다시 열어 주세요.';
 function home(){
  const rows=PAGES.slice(2).filter(p=>p[0]!=='memo').flatMap(p=>p[0]==='items'?LOOK:[p]).map(([k,l])=>{const s=stat(k),ok=s&&live(k);return `<a href="#${k}"><h3>${l}</h3><b>${ok?n(s[0]):'–'}<small> / ${s?n(s[1]):'–'}${k==='tribes'?' 단계':''}${ok?` (${pct(s)}%)`:''}</small></b><span class="bar"><i style="width:${ok?pct(s):0}%"></i></span></a>`}).join('');
- const nx=`<div class="band"><h2>오늘의 추천</h2>${routeHtml(1)}${todayCards()}</div>`+ddayHtml();
+ const nx=`<div class="band"><h2>오늘의 추천</h2>${routeHtml(1)}${todayCards()}</div>`+weekHtml()+ddayHtml();
  return `<div class="band"><h2>현재 진행도</h2><div class="bars">${rows}</div></div>${nx}`}
 const row=(k,id,on,main,sub='',pt='',em='',im='')=>`<div class="row${im?' ic':''}"><button class="box" data-k="${k}" data-id="${id}" aria-pressed="${on}" aria-label="${esc(main)}" ${canEdit(k)?'':'disabled'}>${tick}</button>${im}<span><b>${esc(main)}</b>${sub?`<small>${esc(sub)}</small>`:''}${em?`<em>${esc(em)}</em>`:''}</span><span class="pt">${esc(pt)}</span></div>`;
 const BUY=[['m','장터 구매 가능'],['g','상점에서 길로 구매'],['x','재화로 교환'],['o','온라인 스토어'],['-','구매 불가']];
@@ -215,6 +215,20 @@ function gearNow(){if(!D.gear||!D.relics)return null;let best=null;gears().forEa
 function gearCard(){const g=gearNow();if(!g)return'';const h=ico(NAVI.relics)+'<small>고대무기</small>';return g.s?`<a class="tc" href="#relics" data-gear="${g.si}">${h}<strong>${g.s.n}</strong><em>${g.job} · ${g.s.rows[g.t.m]} 단계</em><em class="go">${esc(g.w)}</em></a>`:`<a class="tc" href="#relics" data-gear="">${h}<strong>시작 전</strong><em>만들 무기를 골라 체크해 주세요</em></a>`}
 $('view').addEventListener('click',e=>{const a=e.target.closest('[data-gear]');if(a)gv=a.dataset.gear});
 const todayCards=()=>`<div class="tcs">${flCard()}${questCard()}${gearCard()}</div>`;
+/* 주간 할일. 패션체크 정보는 auto.json의 fc {start 채점 시작, end 끝, theme 주제, slots [부위, 힌트, [[한국어, 일본어, 추천이면 입수 방법]]], link 출처}, 시각은 한국 시간.
+   체크는 progress.json의 weekly {fc: 체크한 주의 시작일}. 화요일 17시에 주가 바뀌면 값이 달라져 저절로 풀림 */
+let FC=null;
+const kstNow=()=>new Date(Date.now()+324e5).toISOString().slice(0,16).replace('T',' ');
+const wkStart=()=>{const d=Math.floor((Date.now()+324e5-17*36e5)/864e5);return new Date((d-(d-5)%7)*864e5).toISOString().slice(0,10)};
+const WD='일월화수목금토',mdw=s=>`${+s.slice(5,7)}/${+s.slice(8,10)}(${WD[new Date(s.slice(0,10)).getUTCDay()]}) ${s.slice(11)}`;
+/* 장비 이름에 마우스를 올리면 일본어 이름이 나옴 */
+const fcOpen=new Set,fcList=L=>`<ul>${L.map(x=>`<li title="${esc(x[1])}">${esc(x[0])}${x[2]?` <em>${x[2]==='추천'?'추천':'추천 · '+esc(x[2])}</em>`:''}</li>`).join('')}</ul>`;
+$('view').addEventListener('toggle',e=>{const p=e.target.dataset.fcp;if(p)fcOpen[e.target.open?'add':'delete'](p)},true);
+function weekHtml(){if(!got.weekly)return'';const w=wkStart(),on=S.weekly.fc===w,t=kstNow(),f=FC&&FC.end>=t&&dn(FC.end)-dn(w)<=7?FC:null,url=/^https:\/\/game8\.jp\//.test(FC&&FC.link)?FC.link:'https://game8.jp/ff14/360622';
+ return `<div class="band"><h2>주간 할일</h2><section class="step today wk${on?' on':''}"><h3><button class="box" data-wk="fc" aria-pressed="${on}" aria-label="패션체크" ${canEdit('weekly')?'':'disabled'}>${tick}</button><b>패션체크</b><span>${f?f.start>t?mdw(f.start)+'부터 채점':mdw(f.end)+'까지':'매주 금요일 17:00 ~ 화요일 16:59'}</span></h3>`+
+ (f?`<p class="fct">이번 주 주제 <strong>${esc(f.theme)}</strong></p><div class="fcs">${f.slots.map(([p,h,L])=>`<div><small>${esc(p)}</small><strong>${esc(h)}</strong>${fcList(L.slice(0,4))}${L.length>4?`<details${fcOpen.has(p)?' open':''} data-fcp="${esc(p)}"><summary>${L.length-4}개 더 보기</summary>${fcList(L.slice(4))}</details>`:''}</div>`).join('')}</div><p class="cnt fch">부위 4곳 가운데 2곳을 위 장비로 맞추고 나머지 부위도 모두 입으면 80점 이상을 노릴 수 있습니다.</p>`:'<p class="cnt">이번 주 정보가 아직 없습니다. 올라오면 자동으로 표시됩니다.</p>')+
+ `<p class="cnt fcl">출처: <a href="${url}" target="_blank" rel="noopener">Game8 패션체크</a></p></section></div>`}
+$('view').addEventListener('click',e=>{const b=e.target.closest('[data-wk]');if(!b||!canEdit('weekly'))return;const k=b.dataset.wk,old=S.weekly[k]||0,on=old===wkStart();save('weekly',k,on?0:wkStart());say(`${b.getAttribute('aria-label')}: ${on?'체크 해제':'이번 주 완료'}`,()=>save('weekly',k,old))});
 function ddayHtml(){if(!D.events)return'';const now=dn(kst()),t=new Date(Date.now()+324e5).toISOString().slice(0,16).replace('T',' ');
  const L=D.events.ev.filter(e=>(e[2]||e[1].slice(0,10)+' 23:59')>=t).map(e=>{const on=e[1]<=t&&!!e[2];return{e,on,n:Math.max(0,dn(on?e[2]:e[1])-now)}}).sort((a,b)=>b.on-a.on||a.n-b.n);
  return L.length?`<div class="band"><h2>D-Day</h2><div class="tcs dds">${L.map(({e,on,n})=>`<a class="tc" href="${e[3]}" target="_blank" rel="noopener"><i aria-hidden="true">${e[4]}</i><strong>${esc(e[0])}</strong><b>${n?'D-'+n:'D-DAY'}</b><em>${e[2]?`<span>${md(e[1])} ~</span> <span>${md(e[2])}</span>`:`<span>${md(e[1])} 시작</span>`}</em></a>`).join('')}</div></div>`:''}
@@ -291,7 +305,7 @@ render();
 /* 저장소 이름은 주소에서 알아냄: 저장소 이름을 바꿔도 고칠 것이 없음 */
 const REPO=location.host.endsWith('.github.io')?location.host.split('.')[0]+'/'+(location.pathname.split('/')[1]||location.host):'local/test';
 let autoNote='';const auto=fetch(`https://raw.githubusercontent.com/${REPO}/data/auto.json`,{cache:'no-cache'}).then(r=>r.ok?r.json():{}).catch(()=>({}));
-auto.then(a=>{const ago=d=>Math.floor((Date.now()-Date.parse(d+'T00:00:00+09:00'))/864e5),f=Object.entries(a.fail||{}).filter(x=>ago(x[1])>=3).map(x=>x[0]);
+auto.then(a=>{if(a.fc&&Array.isArray(a.fc.slots)){FC=a.fc;render()}const ago=d=>Math.floor((Date.now()-Date.parse(d+'T00:00:00+09:00'))/864e5),f=Object.entries(a.fail||{}).filter(x=>ago(x[1])>=3).map(x=>x[0]);
  autoNote=a.asof&&ago(a.asof)>=3?`자동 갱신이 ${a.asof} 뒤로 멈췄습니다. 저장소의 Actions 탭을 확인해 주세요.`:f.length?`며칠째 자동으로 갱신하지 못한 것: ${f.join(', ')}. 저장소의 Actions 탭을 확인해 주세요.`:'';if(autoNote)render()});
 for(const k of['achievements','events','gear','zodiac',...COL])Promise.all([fetch(`data/${k}.json`).then(r=>{if(!r.ok)throw 0;return r.json()}),auto]).then(([d,a])=>{
  if(k==='events')d.ev=d.ev.concat((a.ev||[]).filter(e=>!d.ev.some(m=>m[3]===e[3]||m[0]===e[0]&&(m[2]||'9')>=e[1])))

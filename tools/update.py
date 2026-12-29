@@ -3,8 +3,10 @@
 - 보유 목록: FFXIV Collect (비밀 값 CHAR_ID가 있을 때만)
 - 새로 추가된 업적과 수집품: FFXIV Collect, 한국어 이름은 한국어 게임 데이터에 있으면 사용
 - 이벤트: 일본 로드스톤의 토픽스
+- 패션체크: Game8의 이번 주 표에서 기간, 주제, 장비 이름만. 한국어 이름은 게임 데이터
 한 곳이 실패해도 나머지는 갱신하고, 실패한 부분은 전날 내용을 그대로 둠."""
-import csv, datetime, html, io, json, os, pathlib, re, sys, time, urllib.request
+import csv, datetime, hashlib, html, io, json, os, pathlib, re, sys, time, urllib.parse, urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = pathlib.Path(sys.argv[1]) / 'auto.json'
@@ -192,6 +194,109 @@ def events():
     return out
 
 
+# ---- 패션체크 ----
+G8 = 'https://game8.jp/ff14/360622'
+XIV = 'https://v2.xivapi.com/api/search?'
+# 부위: 한국어, 아이템 분류 번호 (ItemUICategory)
+SLOT = {'頭': ('머리', 34), '胴': ('몸통', 35), '手': ('손', 37), '脚': ('다리', 36), '足': ('발', 38), '首': ('목걸이', 40), '耳': ('귀걸이', 41), '腕': ('팔찌', 42), '指': ('반지', 43)}
+HOW = {'交換': '교환', 'クエスト報酬': '퀘스트 보상', '製作': '제작', 'マーケット': '장터', 'マケボ': '장터', 'ショップ': '상점', 'NPC販売': '상점', 'ドロップ': '전리품', 'ダンジョン': '던전'}
+
+
+missed = []  # 접속 문제로 이름을 못 찾은 것. 있으면 다음 날 다시 찾음
+
+
+def find_ja(sheet, name, exact=True, cat=0):
+    q = urllib.parse.urlencode({'query': f'+Name{"=" if exact else "~"}"{name}"' + (f' +ItemUICategory={cat}' if cat else ''), 'sheets': sheet, 'language': 'ja', 'limit': 100,
+                                'fields': 'Name'})
+    return json.loads(get(XIV + q))['results']
+
+
+def ko_word(sheet, ja):
+    """주제와 힌트의 한국어. 한국 서버에 아직 없으면 일본어 그대로"""
+    try:
+        hit = find_ja(sheet, ja)
+        r = hit and ko(sheet)[1].get(hit[0]['row_id'])
+        return (r[1].strip() if r else '') or ja
+    except Exception:
+        missed.append(ja)
+        return ja
+
+
+def ko_items(ja, cat):
+    """장비 이름 하나를 [한국어, 일본어] 목록으로. 〇〇(역할 이름 자리)나 RE(...)처럼 줄여 쓴 이름은 맞는 장비를 모두 찾음"""
+    try:
+        hit = [x for x in find_ja('Item', ja, cat=cat) if x['fields']['Name'] == ja]
+        if not hit:
+            short = re.sub(r'[(（].*', '', ja).strip()
+            m = re.match(r'(.+?)(?:[〇◯○]+|(?=RE$))(.*)', short)
+            if m:
+                tail = '|'.join(re.escape(t) for t in re.split('[/／]', m[2]))
+                hit = [x for x in find_ja('Item', m[1], False, cat) if re.fullmatch(re.escape(m[1]) + f'.*(?:{tail})', x['fields']['Name'])]
+        head, items = ko('Item')
+        n, out = head.index('Name'), []
+        for x in hit:
+            r = items.get(x['row_id'])
+            out.append([(r[n].strip() if r else '') or x['fields']['Name'], x['fields']['Name']])
+        return out or [[ja, ja]]
+    except Exception:
+        missed.append(ja)
+        return [[ja, ja]]
+
+
+def cells(row):
+    return re.findall(r'<t[hd]\b[^>]*>(.*?)</t[hd]>', row, re.S)
+
+
+def tables(part_html):
+    return [[cells(tr) for tr in re.findall(r'<tr\b.*?</tr>', t, re.S)] for t in re.findall(r'<table\b.*?</table>', part_html, re.S)]
+
+
+def fashion(old):
+    page = get(G8)
+    a, b = page.find('id="hl_1"'), page.find('id="hl_3"')
+    ts = tables(page[a:b]) if 0 <= a < b else []
+    when = theme = None
+    slots, best = [], {}
+    for t in ts:
+        head = [plain(c).strip() for c in t[0]] if t else []
+        if head[:1] == ['審査期間']:
+            when = period(plain(t[0][1]).replace('(', '（').replace(')', '）'))
+        elif head == ['お題'] and len(t) > 1:
+            theme = plain(t[1][0]).strip()
+        elif head == ['テーマ', '部位', '装備'] and not slots:
+            slots = [[plain(c[1]).strip(), plain(c[0]).strip(), [x for x in (plain(i).strip() for i in re.split(r'<br\s*/?>', c[2])) if x]] for c in t[1:] if len(c) == 3]
+        elif head[:1] == ['部位'] and len(head) == 2:
+            for c in t[1:]:
+                m = re.search(r'<b\b[^>]*>(.*?)</b>', c[1], re.S) if len(c) == 2 else None
+                tag = re.search(r'a-label-tag[^>]*>(.*?)</span>', c[1], re.S) if m else None
+                if m:
+                    best[plain(c[0]).strip()] = plain(m[1]).strip(), HOW.get(plain(tag[1]).strip(), '') if tag else ''
+    if not when or not theme or not slots:
+        raise RuntimeError('Game8 화면 구조가 바뀜')
+    src = [theme, slots, best]
+    key = hashlib.sha1(json.dumps([when, src], ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:12]
+    if (old or {}).get('key') == key:
+        return old
+    part('한국어 아이템 이름', ko, 'Item')
+    ask = {(ja, SLOT.get(p, (p, 0))[1]) for p, _, names in slots for ja in names + ([best[p][0]] if p in best else [])}
+    with ThreadPoolExecutor(6) as pool:
+        found = dict(zip(ask, pool.map(lambda a: ko_items(*a), ask)))
+    out = []
+    for p, hint, names in slots:
+        name, cat = SLOT.get(p, (p, 0))
+        items, (pick, how) = [], best.get(p, ('', ''))
+        for ja in names:
+            for x in found[ja, cat]:
+                if x not in items:
+                    items.append(x)
+        # 추천 장비는 맨 앞에 두고 입수 방법을 붙임
+        if pick:
+            mine = found[pick, cat]
+            items = [[*x, how or '추천'] for x in mine] + [x for x in items if x not in mine]
+        out.append([name, ko_word('FashionCheckThemeCategory', hint), items])
+    return {'start': when[0], 'end': when[1], 'theme': ko_word('FashionCheckWeeklyTheme', theme), 'slots': out, 'link': G8, 'key': '' if missed else key}
+
+
 def main():
     old = json.loads(OUT.read_text(encoding='utf-8')) if OUT.exists() else {}
     new = {'asof': NOW.strftime('%Y-%m-%d'), 'own': old.get('own', {}), 'new': dict(old.get('new', {})), 'ev': old.get('ev', [])}
@@ -209,6 +314,9 @@ def main():
         now = NOW.strftime('%Y-%m-%d %H:%M')
         merged = {e[0]: e for e in new['ev'] + ev[::-1]}
         new['ev'] = [e for e in merged.values() if e[2] >= now]
+    fc = part('패션체크', fashion, old.get('fc')) or old.get('fc')
+    if fc:
+        new['fc'] = fc
     # 처음 실패한 날을 적어 두어, 며칠 이어지면 홈페이지가 주인에게 알림
     new['fail'] = {k: old.get('fail', {}).get(k, new['asof']) for k in failed}
     OUT.write_text(json.dumps(new, ensure_ascii=False, separators=(',', ':')) + '\n', encoding='utf-8')
