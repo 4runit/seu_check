@@ -215,18 +215,17 @@ function gearNow(){if(!D.gear||!D.relics)return null;let best=null;gears().forEa
 function gearCard(){const g=gearNow();if(!g)return'';const h=ico(NAVI.relics)+'<small>고대무기</small>';return g.s?`<a class="tc" href="#relics" data-gear="${g.si}">${h}<strong>${g.s.n}</strong><em>${g.job} · ${g.s.rows[g.t.m]} 단계</em><em class="go">${esc(g.w)}</em></a>`:`<a class="tc" href="#relics" data-gear="">${h}<strong>시작 전</strong><em>만들 무기를 골라 체크해 주세요</em></a>`}
 $('view').addEventListener('click',e=>{const a=e.target.closest('[data-gear]');if(a)gv=a.dataset.gear});
 const todayCards=()=>`<div class="tcs">${flCard()}${questCard()}${gearCard()}</div>`;
-/* 주간 할일. 패션체크 정보는 auto.json의 fc {start 채점 시작, end 끝, theme 주제, slots [부위, 힌트, [[한국어, 일본어, 추천이면 입수 방법]]], link 출처}, 시각은 한국 시간.
+/* 주간 할일. 패션체크 정보는 auto.json의 fc {start 채점 시작, end 끝, theme 주제, picks 추천 장비 [부위, 힌트, {ja, ko, how 입수 방법, market 장터 거래, gil [shop 또는 again(예전 보상 재구매), 가격, [위치]]}], link 출처}, 시각은 한국 시간.
    체크는 progress.json의 weekly {fc: 체크한 주의 시작일}. 화요일 17시에 주가 바뀌면 값이 달라져 저절로 풀림 */
 let FC=null;
 const kstNow=()=>new Date(Date.now()+324e5).toISOString().slice(0,16).replace('T',' ');
 const wkStart=()=>{const d=Math.floor((Date.now()+324e5-17*36e5)/864e5);return new Date((d-(d-5)%7)*864e5).toISOString().slice(0,10)};
 const WD='일월화수목금토',mdw=s=>`${+s.slice(5,7)}/${+s.slice(8,10)}(${WD[new Date(s.slice(0,10)).getUTCDay()]}) ${s.slice(11)}`;
-/* 장비 이름에 마우스를 올리면 일본어 이름이 나옴 */
-const fcOpen=new Set,fcList=L=>`<ul>${L.map(x=>`<li title="${esc(x[1])}">${esc(x[0])}${x[2]?` <em>${x[2]==='추천'?'추천':'추천 · '+esc(x[2])}</em>`:''}</li>`).join('')}</ul>`;
-$('view').addEventListener('toggle',e=>{const p=e.target.dataset.fcp;if(p)fcOpen[e.target.open?'add':'delete'](p)},true);
+const fcTags=x=>[x.how&&[x.how,1],'market'in x&&[x.market?'장터 구매 가능':'장터 구매 불가',x.market],x.gil?[x.gil[0]==='shop'?`상점 ${n(x.gil[1])}길`:`받은 적 있으면 ${n(x.gil[1])}길에 재구매`,1]:x.gil===0&&['상점 판매 없음',0]].filter(Boolean).map(([t,y])=>`<span${y?'':' class="no"'}>${esc(t)}</span>`).join('');
+$('view').addEventListener('click',async e=>{const b=e.target.closest('[data-copy]');if(!b)return;try{await navigator.clipboard.writeText(b.dataset.copy);say('복사했습니다: '+b.dataset.copy)}catch(_){getSelection().selectAllChildren(b.previousElementSibling);say('자동으로 복사하지 못해 이름을 선택해 두었습니다.')}});
 function weekHtml(){if(!got.weekly)return'';const w=wkStart(),on=S.weekly.fc===w,t=kstNow(),f=FC&&FC.end>=t&&dn(FC.end)-dn(w)<=7?FC:null,url=/^https:\/\/game8\.jp\//.test(FC&&FC.link)?FC.link:'https://game8.jp/ff14/360622';
  return `<div class="band"><h2>주간 할일</h2><section class="step today wk${on?' on':''}"><h3><button class="box" data-wk="fc" aria-pressed="${on}" aria-label="패션체크" ${canEdit('weekly')?'':'disabled'}>${tick}</button><b>패션체크</b><span>${f?f.start>t?mdw(f.start)+'부터 채점':mdw(f.end)+'까지':'매주 금요일 17:00 ~ 화요일 16:59'}</span></h3>`+
- (f?`<p class="fct">이번 주 주제 <strong>${esc(f.theme)}</strong></p><div class="fcs">${f.slots.map(([p,h,L])=>`<div><small>${esc(p)}</small><strong>${esc(h)}</strong>${fcList(L.slice(0,4))}${L.length>4?`<details${fcOpen.has(p)?' open':''} data-fcp="${esc(p)}"><summary>${L.length-4}개 더 보기</summary>${fcList(L.slice(4))}</details>`:''}</div>`).join('')}</div><p class="cnt fch">부위 4곳 가운데 2곳을 위 장비로 맞추고 나머지 부위도 모두 입으면 80점 이상을 노릴 수 있습니다.</p>`:'<p class="cnt">이번 주 정보가 아직 없습니다. 올라오면 자동으로 표시됩니다.</p>')+
+ (f?`<p class="fct">이번 주 주제 <strong>${esc(f.theme)}</strong></p><div class="fcs">${f.picks.map(([p,h,x])=>`<div><small>${esc(p)} · ${esc(h)}</small><p><strong lang="ja">${esc(x.ja)}</strong><button class="fold" data-copy="${esc(x.ja)}" aria-label="${esc(x.ja)} 복사">복사</button></p>${x.ko&&x.ko!==x.ja?`<small>${esc(x.ko)}</small>`:''}<div class="tags">${fcTags(x)}</div>${x.gil&&x.gil[2].length?`<small class="shop">상점 위치: ${esc(x.gil[2].join(', '))} 등</small>`:''}</div>`).join('')}</div><p class="cnt fch">이 장비를 입고 나머지 부위도 모두 채우면 80점 이상을 노릴 수 있습니다.</p>`:'<p class="cnt">이번 주 정보가 아직 없습니다. 올라오면 자동으로 표시됩니다.</p>')+
  `<p class="cnt fcl">출처: <a href="${url}" target="_blank" rel="noopener">Game8 패션체크</a></p></section></div>`}
 $('view').addEventListener('click',e=>{const b=e.target.closest('[data-wk]');if(!b||!canEdit('weekly'))return;const k=b.dataset.wk,old=S.weekly[k]||0,on=old===wkStart();save('weekly',k,on?0:wkStart());say(`${b.getAttribute('aria-label')}: ${on?'체크 해제':'이번 주 완료'}`,()=>save('weekly',k,old))});
 function ddayHtml(){if(!D.events)return'';const now=dn(kst()),t=new Date(Date.now()+324e5).toISOString().slice(0,16).replace('T',' ');
@@ -305,7 +304,7 @@ render();
 /* 저장소 이름은 주소에서 알아냄: 저장소 이름을 바꿔도 고칠 것이 없음 */
 const REPO=location.host.endsWith('.github.io')?location.host.split('.')[0]+'/'+(location.pathname.split('/')[1]||location.host):'local/test';
 let autoNote='';const auto=fetch(`https://raw.githubusercontent.com/${REPO}/data/auto.json`,{cache:'no-cache'}).then(r=>r.ok?r.json():{}).catch(()=>({}));
-auto.then(a=>{if(a.fc&&Array.isArray(a.fc.slots)){FC=a.fc;render()}const ago=d=>Math.floor((Date.now()-Date.parse(d+'T00:00:00+09:00'))/864e5),f=Object.entries(a.fail||{}).filter(x=>ago(x[1])>=3).map(x=>x[0]);
+auto.then(a=>{if(a.fc&&Array.isArray(a.fc.picks)){FC=a.fc;render()}const ago=d=>Math.floor((Date.now()-Date.parse(d+'T00:00:00+09:00'))/864e5),f=Object.entries(a.fail||{}).filter(x=>ago(x[1])>=3).map(x=>x[0]);
  autoNote=a.asof&&ago(a.asof)>=3?`자동 갱신이 ${a.asof} 뒤로 멈췄습니다. 저장소의 Actions 탭을 확인해 주세요.`:f.length?`며칠째 자동으로 갱신하지 못한 것: ${f.join(', ')}. 저장소의 Actions 탭을 확인해 주세요.`:'';if(autoNote)render()});
 for(const k of['achievements','events','gear','zodiac',...COL])Promise.all([fetch(`data/${k}.json`).then(r=>{if(!r.ok)throw 0;return r.json()}),auto]).then(([d,a])=>{
  if(k==='events')d.ev=d.ev.concat((a.ev||[]).filter(e=>!d.ev.some(m=>m[3]===e[3]||m[0]===e[0]&&(m[2]||'9')>=e[1])))
