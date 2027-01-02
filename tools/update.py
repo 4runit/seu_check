@@ -344,6 +344,13 @@ def fashion(old):
                     best[plain(c[0]).strip()] = plain(m[1]).strip(), how
     if not when or not theme or not slots:
         raise RuntimeError('Game8 화면 구조가 바뀜')
+    # 해가 바뀔 때 Game8이 지난해 연도를 그대로 적는 일이 있음
+    if when[1][:10] < (NOW - datetime.timedelta(days=180)).strftime('%Y-%m-%d'):
+        when = tuple(str(int(d[:4]) + 1) + d[4:] for d in when)
+    # 표는 올라왔지만 장비 칸이 아직 빈 주. 고장이 아니므로 실패로 세지 않고 다음 날 다시 봄
+    if not best and not any(names for _, _, names in slots):
+        print('패션체크: 이번 주 장비가 아직 올라오지 않음')
+        return old
     key = hashlib.sha1(json.dumps([2, when, theme, slots, best], ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:12]
     if (old or {}).get('key') == key:
         return old
@@ -355,7 +362,7 @@ def fashion(old):
             picks.append([name, hint, {**find_gear(best[p][0], cat), 'how': best[p][1]}])
     if len(picks) < 2:
         for p, hint, names in slots:
-            if p in best or len(picks) >= 2:
+            if p in best or not names or len(picks) >= 2:
                 continue
             name, cat = SLOT.get(p, (p, 0))
             part('한국어 아이템 이름', ko, 'Item')
